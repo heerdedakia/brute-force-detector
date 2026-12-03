@@ -15,6 +15,7 @@
 #include "simulator.h"
 #include "evaluation.h"
 #include "stack.h"
+#include "auth.h"
 
 #define LIVE_EVENT_MAX     400    /* events kept for the Live Monitoring table */
 #define TIMELINE_BUCKETS   60     /* one bucket per simulated minute           */
@@ -63,7 +64,8 @@ typedef struct {
     TimelineBucket timeline[TIMELINE_BUCKETS];
 
     EvalResults evaluation;          /* valid == 0 until evaluation is run   */
-    char data_dir[256];              /* where sample_auth.log lives          */
+    AuthStore auth;                  /* salted SHA-256 user database         */
+    char data_dir[256];              /* where sample_auth.log & users.txt live */
 } App;
 
 int  app_init(App *app, const char *data_dir);   /* 1 ok, 0 out of memory */
@@ -82,6 +84,9 @@ void app_set_speed(App *app, double speed);
 int app_load_simulation(App *app, const SimConfig *config);
 int app_load_csv_file(App *app, const char *path);     /* -1 cannot open */
 int app_load_csv_text(App *app, const char *text, const char *name);
+
+/* Submit one live interactive login attempt (from the Login page) into C. */
+void app_submit_live(App *app, const char *ip, const char *username, int success, EventResult *out);
 
 void app_set_settings(App *app, const Settings *settings);  /* pushes the old ones */
 int  app_undo_settings(App *app);                          /* 1 ok, 0 nothing   */

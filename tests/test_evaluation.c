@@ -53,7 +53,7 @@ static void test_evaluation(void) {
     EvalResults a, b;
     CHECK(evaluation_run(&s, 77, 2, 20000, &a) == 1);
     CHECK(evaluation_run(&s, 77, 2, 20000, &b) == 1);
-    CHECK(a.valid && a.runs == 8 && a.throughput_events == 20000);
+    CHECK(a.valid && a.runs == 10 && a.throughput_events == 20000);
     int counts_ok = 1, same = 1;
     for (int l = 0; l < LABEL_COUNT; l++) {
         if (a.proposed_detected[l] > a.ip_count[l] || a.proposed_correct[l] > a.proposed_detected[l] ||
@@ -67,8 +67,10 @@ static void test_evaluation(void) {
     /* the claims the project makes - checked, not assumed */
     CHECK(a.baseline_detected[LABEL_FAST] == a.ip_count[LABEL_FAST]);       /* baseline catches fast  */
     CHECK(a.baseline_detected[LABEL_SLOW] == 0);                            /* ...but not slow        */
+    CHECK(a.baseline_detected[LABEL_HOMOGLYPH] == 0);                       /* ...nor OCR/homoglyph   */
     CHECK(a.proposed_detected[LABEL_SLOW] == a.ip_count[LABEL_SLOW]);
     CHECK(a.proposed_detected[LABEL_DISTRIBUTED] == a.ip_count[LABEL_DISTRIBUTED]);
+    CHECK(a.proposed_detected[LABEL_HOMOGLYPH] == a.ip_count[LABEL_HOMOGLYPH]);
     CHECK(a.proposed_eps > 0 && a.baseline_eps > 0);
     CHECK(eval_rate(1, 4) == 0.25 && eval_rate(3, 0) == 0.0);
     CHECK(evaluation_run(NULL, 1, 1, 1000, &a) == 0);

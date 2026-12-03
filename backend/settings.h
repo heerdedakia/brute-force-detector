@@ -23,6 +23,7 @@ typedef struct {
     double weight_username;     /* points per extra distinct username tried         */
     double weight_target;       /* points per failure on a username under attack    */
     double weight_recent;       /* bonus if the IP failed within the last 10 s      */
+    double weight_homoglyph;    /* points per OCR / homoglyph spoof attempt         */
 } Settings;
 
 /* Fills s with the default values. Defined in detector.c. */

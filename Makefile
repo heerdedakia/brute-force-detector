@@ -19,9 +19,9 @@ else
 endif
 
 # All backend modules except main.c (shared by the program and the tests)
-LIB = backend/deque.c backend/hashtable.c backend/heap.c backend/circular_queue.c backend/linkedlist.c backend/stack.c backend/parser.c backend/detector.c backend/simulator.c backend/baseline.c backend/evaluation.c backend/platform.c backend/json.c backend/app.c backend/api.c backend/server.c
+LIB = backend/deque.c backend/hashtable.c backend/heap.c backend/circular_queue.c backend/linkedlist.c backend/stack.c backend/parser.c backend/homoglyph.c backend/auth.c backend/detector.c backend/simulator.c backend/baseline.c backend/evaluation.c backend/platform.c backend/json.c backend/app.c backend/api.c backend/server.c
 HDR = $(wildcard backend/*.h)
-TESTS = test_deque test_hashtable test_heap test_circular_queue test_linkedlist test_stack test_parser test_detector test_simulator test_evaluation test_api test_server
+TESTS = test_deque test_hashtable test_heap test_circular_queue test_linkedlist test_stack test_parser test_homoglyph test_auth test_detector test_simulator test_evaluation test_api test_server
 MAIN = backend/main.c
 
 all: $(if $(MAIN),detector$(EXE)) $(addsuffix $(EXE),$(TESTS))
@@ -40,6 +40,8 @@ test: $(addsuffix $(EXE),$(TESTS))
 	$(RUNPFX)test_linkedlist$(EXE)
 	$(RUNPFX)test_stack$(EXE)
 	$(RUNPFX)test_parser$(EXE)
+	$(RUNPFX)test_homoglyph$(EXE)
+	$(RUNPFX)test_auth$(EXE)
 	$(RUNPFX)test_detector$(EXE)
 	$(RUNPFX)test_simulator$(EXE)
 	$(RUNPFX)test_evaluation$(EXE)

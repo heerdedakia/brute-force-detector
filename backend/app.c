@@ -3,6 +3,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "app.h"
 
 const char *app_mode_name(AppMode mode) {
@@ -25,14 +26,21 @@ static void clear_dashboard_data(App *app) {
 
 int app_init(App *app, const char *data_dir) {
     Settings defaults;
+    char users_path[300];
     memset(app, 0, sizeof *app);
     settings_set_defaults(&defaults);
     app->detector = detector_create(&defaults);
     if (app->detector == NULL) return 0;
+    copy_text(app->data_dir, (int)sizeof app->data_dir, data_dir ? data_dir : "data");
+    snprintf(users_path, sizeof users_path, "%s/users.txt", app->data_dir);
+    if (!auth_store_init(&app->auth, users_path)) {
+        detector_destroy(app->detector);
+        app->detector = NULL;
+        return 0;
+    }
     stack_init(&app->undo);
     event_list_init(&app->stream);
     sim_config_defaults(&app->sim_config);
-    copy_text(app->data_dir, (int)sizeof app->data_dir, data_dir ? data_dir : "data");
     copy_text(app->source, (int)sizeof app->source, "nothing loaded");
     app->speed = 20.0;
     app->mode = MODE_IDLE;
@@ -41,6 +49,7 @@ int app_init(App *app, const char *data_dir) {
 }
 
 void app_free(App *app) {
+    auth_store_free(&app->auth);
     detector_destroy(app->detector);
     app->detector = NULL;
     event_list_free(&app->stream);
@@ -197,6 +206,28 @@ int app_load_csv_text(App *app, const char *text, const char *name) {
     app->stream = loaded;
     app->parse_stats = stats;
     return finish_csv_load(app, count, name ? name : "uploaded file");
+}
+
+void app_submit_live(App *app, const char *ip, const char *username, int success, EventResult *out) {
+    LoginEvent e;
+    EventResult local;
+    long long wall_epoch = (long long)time(NULL);
+    long long ts = wall_epoch;
+    if (app->detector->now > 0 && ts <= app->detector->now) ts = app->detector->now + 1;
+    if (app->sim_clock >= ts) ts = app->sim_clock + 1;
+    app->sim_clock = ts;
+
+    memset(&e, 0, sizeof e);
+    e.timestamp = ts;
+    copy_text(e.ip, EVENT_IP_MAX, ip && ip[0] ? ip : "127.0.0.1");
+    copy_text(e.username, EVENT_USER_MAX, username && username[0] ? username : "unknown");
+    e.success = success ? 1 : 0;
+
+    if (out == NULL) out = &local;
+    detector_process(app->detector, &e, out);
+    remember_event(app, &e, out);
+    if (strcmp(app->source, "nothing loaded") == 0)
+        copy_text(app->source, (int)sizeof app->source, "Live login portal");
 }
 
 void app_set_settings(App *app, const Settings *settings) {

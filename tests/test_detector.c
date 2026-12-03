@@ -240,6 +240,39 @@ static void test_misc(void) {
     detector_destroy(NULL);
 }
 
+static void test_homoglyph_attack(void) {
+    printf("OCR / homoglyph spoof: rnicrosoft triggers category and bans on repeat\n");
+    Detector *d = detector_create(NULL);
+    EventResult r;
+    LoginEvent e1 = ev(T0, "5.5.5.5", "alice@rnicrosoft.com", 0);
+    detector_process(d, &e1, &r);
+    CHECK(r.flags & CAT_HOMOGLYPH);
+    CHECK(strcmp(r.label, "OCR / Homoglyph") == 0);
+    CHECK(!r.newly_banned && d->homoglyph_events == 1);
+    CHECK(has_alert(d, "OCR / Homoglyph", "5.5.5.5"));
+
+    LoginEvent e2 = ev(T0 + 30, "5.5.5.5", "hr@rnicrosoft.com", 0);
+    detector_process(d, &e2, &r);
+    const IpRecord *rec = detector_get_ip(d, "5.5.5.5");
+    CHECK(rec != NULL && rec->is_banned);
+    CHECK(r.newly_banned && strcmp(r.label, "Blocked now") == 0);
+    CHECK(d->category_counts[4] == 1);
+
+    /* Legitimate microsoft.com email must not trigger homoglyph */
+    LoginEvent ok_ev = ev(T0 + 40, "10.0.0.99", "alice@microsoft.com", 1);
+    detector_process(d, &ok_ev, &r);
+    CHECK(!(r.flags & CAT_HOMOGLYPH) && strcmp(r.label, "Normal") == 0);
+
+    /* Option B: Smart typo forgiveness (1-edit typo forgiven after real login) */
+    LoginEvent t0 = ev(T0 + 52, "10.0.0.51", "alce", 0);
+    LoginEvent t3 = ev(T0 + 56, "10.0.0.51", "alice", 1);
+    detector_process(d, &t0, &r);
+    detector_process(d, &t3, &r);
+    const IpRecord *rec51 = detector_get_ip(d, "10.0.0.51");
+    CHECK(rec51 != NULL && ht_count(rec51->failed_usernames) == 0);
+    detector_destroy(d);
+}
+
 int main(void) {
     test_fast();
     test_normal_user();
@@ -251,6 +284,7 @@ int main(void) {
     test_manual_unblock();
     test_decay();
     test_misc();
+    test_homoglyph_attack();
     printf("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

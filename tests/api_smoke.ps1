@@ -55,7 +55,7 @@ Check "sample log loads (2 malformed lines skipped)" ($r.ok -eq $true -and $r.ma
 
 Write-Host "  ...running a small evaluation (a few seconds)"
 $r = Post "/api/evaluate" @{ seeds = 1; events = 20000 }
-Check "evaluation returns real results" ($r.ok -eq $true -and $r.evaluation.types.Count -eq 4)
+Check "evaluation returns real results" ($r.ok -eq $true -and $r.evaluation.types.Count -eq 5)
 
 $page = Invoke-WebRequest -Uri "$base/" -UseBasicParsing
 Check "dashboard page is served" ($page.StatusCode -eq 200 -and $page.Content -match "Login Guard")

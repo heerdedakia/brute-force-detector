@@ -72,7 +72,7 @@ int main(void) {
 
     CHECK(app_init(&app, "data"));
     CHECK(server_startup());
-    CHECK(server_open(8085, 20, &port));
+    CHECK(server_open(18080, 20, &port));
     printf("server listening on 127.0.0.1:%d\n", port);
 
     printf("second server falls back to the next port\n");
@@ -91,6 +91,8 @@ int main(void) {
     printf("static files\n");
     http("GET", "/", "");
     CHECK(strncmp(reply, "HTTP/1.0 200", 12) == 0 && strstr(reply, "text/html") && strstr(reply, "Login Guard"));
+    http("GET", "/login.html", "");
+    CHECK(strncmp(reply, "HTTP/1.0 200", 12) == 0 && strstr(reply, "text/html") && strstr(reply, "Login Guard"));
     http("GET", "/css/style.css", "");
     CHECK(strstr(reply, "200 OK") && strstr(reply, "text/css"));
     http("GET", "/missing.html", "");
@@ -105,6 +107,10 @@ int main(void) {
     CHECK(strstr(reply, "200 OK") && strstr(reply, "\"ok\":true"));
     http("POST", "/api/settings", "score=55");
     CHECK(strstr(reply, "Settings saved") && app.detector->settings.score_threshold == 55.0);
+    http("POST", "/api/auth/login", "username=alice@rnicrosoft.com&password=pw&ip=192.168.1.99");
+    CHECK(strstr(reply, "401 Unauthorized") && strstr(reply, "\"spoof_detected\":true") && strstr(reply, "\"matched_brand\":\"microsoft\""));
+    http("POST", "/api/auth/login", "username=admin@microsoft.com&password=Guard@2026&ip=192.168.1.98");
+    CHECK(strstr(reply, "200 OK") && strstr(reply, "\"authenticated\":true") && strstr(reply, "\"session_token\""));
     http("PUT", "/api/state", "");
     CHECK(strstr(reply, "405"));
 

@@ -19,6 +19,7 @@ typedef enum {
     LABEL_SLOW,
     LABEL_STUFFING,
     LABEL_DISTRIBUTED,
+    LABEL_HOMOGLYPH,
     LABEL_COUNT
 } AttackLabel;
 

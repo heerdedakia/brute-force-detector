@@ -14,8 +14,10 @@ int  server_startup(void);
 void server_cleanup(void);                    /* WSACleanup on Windows */
 
 /* Tries first_port, first_port+1, ... (tries ports). Returns 1 and sets
- * *chosen_port on success, 0 if no port could be opened. */
+ * *chosen_port on success, 0 if no port could be opened.
+ * server_open binds to 127.0.0.1; server_open_host accepts "127.0.0.1" or "0.0.0.0". */
 int  server_open(int first_port, int tries, int *chosen_port);
+int  server_open_host(const char *host, int first_port, int tries, int *chosen_port);
 void server_close(void);
 
 /* Waits up to timeout_ms for ONE client, then handles it completely.

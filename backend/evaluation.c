@@ -30,6 +30,7 @@ static int category_bit_for_label(int label) {
     case LABEL_SLOW:        return CAT_SLOW;
     case LABEL_STUFFING:    return CAT_STUFFING;
     case LABEL_DISTRIBUTED: return CAT_DISTRIBUTED;
+    case LABEL_HOMOGLYPH:   return CAT_HOMOGLYPH;
     default:                return 0;
     }
 }
@@ -44,6 +45,7 @@ static void config_for(int type, unsigned long long seed, SimConfig *c) {
     case LABEL_SLOW:        c->attempts = 75;  c->attacker_ips = 3;  break;  /* 25 per IP */
     case LABEL_STUFFING:    c->attempts = 90;  c->attacker_ips = 3;  break;  /* 30 per IP */
     case LABEL_DISTRIBUTED: c->attempts = 100; c->attacker_ips = 20; break;  /*  5 per IP */
+    case LABEL_HOMOGLYPH:   c->attempts = 60;  c->attacker_ips = 3;  break;  /* 20 per IP */
     default: break;
     }
 }

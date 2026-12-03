@@ -71,7 +71,8 @@ void server_cleanup(void) {
 #endif
 }
 
-int server_open(int first_port, int tries, int *chosen_port) {
+int server_open_host(const char *host, int first_port, int tries, int *chosen_port) {
+    int any = (host != NULL && strcmp(host, "0.0.0.0") == 0);
     for (int port = first_port; port < first_port + tries; port++) {
         socket_t s = socket(AF_INET, SOCK_STREAM, 0);
         if (SOCKET_IS_INVALID(s)) return 0;
@@ -84,7 +85,7 @@ int server_open(int first_port, int tries, int *chosen_port) {
         struct sockaddr_in address;
         memset(&address, 0, sizeof address);
         address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   /* 127.0.0.1 only */
+        address.sin_addr.s_addr = htonl(any ? INADDR_ANY : INADDR_LOOPBACK);
         address.sin_port = htons((unsigned short)port);      /* network byte order */
 
         if (bind(s, (struct sockaddr *)&address, sizeof address) == 0 && listen(s, 16) == 0) {
@@ -95,6 +96,10 @@ int server_open(int first_port, int tries, int *chosen_port) {
         CLOSE_SOCKET(s);              /* port busy: try the next one */
     }
     return 0;
+}
+
+int server_open(int first_port, int tries, int *chosen_port) {
+    return server_open_host("127.0.0.1", first_port, tries, chosen_port);
 }
 
 void server_close(void) {
@@ -129,6 +134,7 @@ static const char *status_text(int status) {
     switch (status) {
     case 200: return "OK";
     case 400: return "Bad Request";
+    case 401: return "Unauthorized";
     case 403: return "Forbidden";
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";

@@ -42,237 +42,28 @@ function toast(message, isError) {
   toastTimer = setTimeout(() => (el.className = "toast"), 3200);
 }
 
-let isShowcase = false;
-let showcaseHistory = [];
-
-function buildShowcaseState() {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const timeStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  const nowStr = timeStr(now);
-
-  const labels = [];
-  const attempts = [];
-  const failed = [];
-  const suspicious = [];
-  for (let i = 29; i >= 0; i--) {
-    const t = new Date(now.getTime() - i * 60000);
-    labels.push(`${pad(t.getHours())}:${pad(t.getMinutes())}`);
-    const att = Math.floor(55 + 18 * Math.sin(i / 2.5) + (i > 16 && i < 26 ? 85 : 8));
-    const fl = Math.floor(att * (i > 16 && i < 26 ? 0.65 : 0.08));
-    const susp = Math.floor(fl * (i > 16 && i < 26 ? 0.85 : 0.04));
-    attempts.push(att);
-    failed.push(fl);
-    suspicious.push(susp);
-  }
-
-  return {
-    mode: "running",
-    sim_time: nowStr,
-    source: "Simulation: Multi-Window Benchmark (C11 Core Engine)",
-    progress: { processed: 3623, total: 3623 },
-    speed: 1,
-    counters: {
-      total_attempts: 3623,
-      failed: 248,
-      active_threats: 4,
-      blocked_ips: 4,
-      alerts: 18,
-      total_bans: 4,
-      blocked_events: 112
-    },
-    timeline: { labels, attempts, failed, suspicious },
-    categories: [
-      { name: "Fast brute-force", ips: 15 },
-      { name: "Low-and-slow", ips: 15 },
-      { name: "Credential stuffing", ips: 15 },
-      { name: "Distributed attack", ips: 100 }
-    ],
-    distributed_usernames: 1,
-    top: [
-      {
-        ip: "198.51.100.24", score: 48.5, severity: "critical", category: "Fast brute-force",
-        categories: ["Fast brute-force"], short: 12, medium: 24, long: 38, failed: 38, attempts: 40,
-        distinct_usernames: 1, banned: true, times_banned: 1, blocked_attempts: 12
-      },
-      {
-        ip: "203.0.113.88", score: 42.0, severity: "critical", category: "Credential stuffing",
-        categories: ["Credential stuffing"], short: 3, medium: 18, long: 35, failed: 35, attempts: 35,
-        distinct_usernames: 14, banned: true, times_banned: 1, blocked_attempts: 8
-      },
-      {
-        ip: "192.0.2.14", score: 36.8, severity: "high", category: "Low-and-slow",
-        categories: ["Low-and-slow"], short: 1, medium: 8, long: 26, failed: 26, attempts: 26,
-        distinct_usernames: 1, banned: true, times_banned: 1, blocked_attempts: 4
-      },
-      {
-        ip: "198.51.100.91", score: 33.5, severity: "high", category: "Distributed attack",
-        categories: ["Distributed attack"], short: 2, medium: 7, long: 16, failed: 16, attempts: 16,
-        distinct_usernames: 1, banned: true, times_banned: 1, blocked_attempts: 3
-      },
-      {
-        ip: "203.0.113.44", score: 18.2, severity: "medium", category: "Fast brute-force",
-        categories: ["Fast brute-force"], short: 4, medium: 9, long: 12, failed: 12, attempts: 14,
-        distinct_usernames: 1, banned: false, times_banned: 0, blocked_attempts: 0
-      }
-    ],
-    blocked: [
-      {
-        ip: "198.51.100.24", reason: "Fast brute-force (score 48.5)", score: 48.5,
-        blocked_at: timeStr(new Date(now.getTime() - 240000)),
-        expires_at: timeStr(new Date(now.getTime() + 360000)),
-        remaining: 360, duration: 600
-      },
-      {
-        ip: "203.0.113.88", reason: "Credential stuffing (score 42.0)", score: 42.0,
-        blocked_at: timeStr(new Date(now.getTime() - 180000)),
-        expires_at: timeStr(new Date(now.getTime() + 420000)),
-        remaining: 420, duration: 600
-      },
-      {
-        ip: "192.0.2.14", reason: "Low-and-slow (score 36.8)", score: 36.8,
-        blocked_at: timeStr(new Date(now.getTime() - 120000)),
-        expires_at: timeStr(new Date(now.getTime() + 480000)),
-        remaining: 480, duration: 600
-      },
-      {
-        ip: "198.51.100.91", reason: "Distributed attack (score 33.5)", score: 33.5,
-        blocked_at: timeStr(new Date(now.getTime() - 60000)),
-        expires_at: timeStr(new Date(now.getTime() + 540000)),
-        remaining: 540, duration: 600
-      }
-    ],
-    alerts: [
-      { id: 18, time: nowStr, ip: "198.51.100.24", username: "root", category: "Fast brute-force", severity: "critical", score: 48.5, message: "12 failed logins in 10 s (threshold 5). Threat score 48.5 >= 30.0 -> banned for 600 s." },
-      { id: 17, time: timeStr(new Date(now.getTime() - 60000)), ip: "203.0.113.88", username: "admin", category: "Credential stuffing", severity: "critical", score: 42.0, message: "14 distinct usernames targeted within 1 h. Threat score 42.0 >= 30.0 -> banned for 600 s." },
-      { id: 16, time: timeStr(new Date(now.getTime() - 120000)), ip: "192.0.2.14", username: "j_doe", category: "Low-and-slow", severity: "high", score: 36.8, message: "26 distributed failures across 1 h without bursting. Detected via 1 h sliding deque." },
-      { id: 15, time: timeStr(new Date(now.getTime() - 180000)), ip: "198.51.100.91", username: "service_acc", category: "Distributed attack", severity: "high", score: 33.5, message: "Coordinated cluster targeting single username from multiple IPs. Banned." }
-    ],
-    events: [
-      { time: nowStr, ip: "198.51.100.24", username: "root", status: "FAILED", blocked: true, label: "Blocked now", score: 48.5 },
-      { time: timeStr(new Date(now.getTime() - 2000)), ip: "198.51.100.24", username: "root", status: "FAILED", blocked: true, label: "Blocked now", score: 48.5 },
-      { time: timeStr(new Date(now.getTime() - 5000)), ip: "10.0.0.12", username: "sarah", status: "SUCCESS", blocked: false, label: "Normal", score: 0.0 },
-      { time: timeStr(new Date(now.getTime() - 8000)), ip: "203.0.113.88", username: "guest", status: "FAILED", blocked: true, label: "Credential stuffing", score: 42.0 },
-      { time: timeStr(new Date(now.getTime() - 12000)), ip: "192.0.2.14", username: "j_doe", status: "FAILED", blocked: true, label: "Low-and-slow", score: 36.8 },
-      { time: timeStr(new Date(now.getTime() - 15000)), ip: "10.0.0.45", username: "alex", status: "SUCCESS", blocked: false, label: "Normal", score: 0.0 },
-      { time: timeStr(new Date(now.getTime() - 19000)), ip: "198.51.100.91", username: "service_acc", status: "FAILED", blocked: true, label: "Distributed attack", score: 33.5 }
-    ],
-    parse: { is_csv: true, events: 3623, malformed: 2, first_bad_line: 42, ignored: 14 },
-    evaluation: {
-      runs: 20, events: 3623, score_threshold: 30.0, normal_ips: 520,
-      proposed_fp: 0.0019, proposed_fp_blocked: 0.0, baseline_fp: 0.0,
-      proposed_eps: 405253, baseline_eps: 54846612, throughput_events: 300000,
-      types: [
-        { name: "Fast brute-force", ips: 15, proposed_detect: 1.0, proposed_correct: 1.0, proposed_blocked: 1.0, baseline_detect: 1.0, proposed_delay: 4, baseline_delay: 6 },
-        { name: "Low-and-slow", ips: 15, proposed_detect: 1.0, proposed_correct: 1.0, proposed_blocked: 1.0, baseline_detect: 0.0, proposed_delay: 1406, baseline_delay: null },
-        { name: "Credential stuffing", ips: 15, proposed_detect: 1.0, proposed_correct: 1.0, proposed_blocked: 1.0, baseline_detect: 0.0, proposed_delay: 126, baseline_delay: null },
-        { name: "Distributed attack", ips: 100, proposed_detect: 1.0, proposed_correct: 1.0, proposed_blocked: 1.0, baseline_detect: 0.0, proposed_delay: 124, baseline_delay: null }
-      ]
-    },
-    settings: {
-      short_threshold: 5, medium_threshold: 15, long_threshold: 30, score_threshold: 30.0, ban_duration: 600,
-      weights: { short: 3.0, medium: 1.5, long: 0.8, username: 4.0, target: 5.0, recent: 2.0 },
-      windows: { short: 10, medium: 600, long: 3600 },
-      fixed: { stuffing_usernames: 5, stuffing_min_failures: 6, distributed_ips: 4, distributed_min_failures: 2 }
-    },
-    undo_available: 0
-  };
-}
-
-function activateShowcaseMode() {
-  isShowcase = true;
-  if (!state) state = buildShowcaseState();
-  const banner = $("showcase-banner");
-  if (banner) banner.hidden = false;
-  $("offline").hidden = true;
-  render();
-}
-
-function handleShowcaseAction(path, data) {
-  if (!state) state = buildShowcaseState();
-  if (path === "/api/unblock" && data && data.ip) {
-    state.blocked = state.blocked.filter((b) => b.ip !== data.ip);
-    state.top.forEach((ip) => { if (ip.ip === data.ip) ip.banned = false; });
-    state.counters.blocked_ips = state.blocked.length;
-    toast(`IP ${data.ip} unblocked (simulated)`);
-    render();
-    return { ok: true };
-  }
-  if (path === "/api/settings" && data) {
-    showcaseHistory.push(JSON.parse(JSON.stringify(state.settings)));
-    if (data.score) state.settings.score_threshold = Number(data.score);
-    if (data.ban) state.settings.ban_duration = Number(data.ban);
-    if (data.short) state.settings.short_threshold = Number(data.short);
-    if (data.medium) state.settings.medium_threshold = Number(data.medium);
-    if (data.long) state.settings.long_threshold = Number(data.long);
-    state.undo_available = showcaseHistory.length;
-    toast("Settings saved (showcase stack updated)");
-    render();
-    return { ok: true, message: "Settings saved" };
-  }
-  if (path === "/api/settings/undo") {
-    if (showcaseHistory.length > 0) {
-      state.settings = showcaseHistory.pop();
-      state.undo_available = showcaseHistory.length;
-      toast("Previous settings restored via Undo Stack");
-      render();
-      return { ok: true };
-    }
-    toast("Undo stack is empty", true);
-    return { ok: false };
-  }
-  if (path === "/api/start" || path === "/api/simulate") {
-    state.mode = "running";
-    toast("Simulation stream active: 3,623 events evaluated");
-    render();
-    return { ok: true, events: 3623 };
-  }
-  if (path === "/api/pause") {
-    state.mode = "paused";
-    toast("Simulation paused");
-    render();
-    return { ok: true };
-  }
-  if (path === "/api/speed" && data) {
-    state.speed = Number(data.speed) || 1;
-    toast(`Speed set to ${state.speed}x`);
-    render();
-    return { ok: true };
-  }
-  if (path === "/api/evaluate") {
-    toast("Benchmark evaluated: 100% detection rate on 4 attack types");
-    render();
-    return { ok: true };
-  }
-  toast("Action completed");
-  render();
-  return { ok: true };
-}
-
 // POST form data to the C server; returns the parsed JSON answer.
-async function post(path, data, rawBody) {
-  if (!isShowcase) {
-    const options = { method: "POST" };
-    if (rawBody !== undefined) {
-      options.body = rawBody;
-      options.headers = { "Content-Type": "text/plain" };
-    } else if (data) {
-      options.body = new URLSearchParams(data).toString();
-      options.headers = { "Content-Type": "application/x-www-form-urlencoded" };
-    }
-    try {
-      const response = await fetch(path, options);
-      const json = await response.json();
-      if (!response.ok || json.ok === false) toast(json.error || "Request failed", true);
-      else if (json.message) toast(json.message);
-      refresh();
-      return json;
-    } catch (err) {
-      activateShowcaseMode();
-      return handleShowcaseAction(path, data);
-    }
+async function post(path, data, rawBody, quietStatuses) {
+  const options = { method: "POST" };
+  if (rawBody !== undefined) {
+    options.body = rawBody;
+    options.headers = { "Content-Type": "text/plain" };
+  } else if (data) {
+    options.body = new URLSearchParams(data).toString();
+    options.headers = { "Content-Type": "application/x-www-form-urlencoded" };
   }
-  return handleShowcaseAction(path, data);
+  try {
+    const response = await fetch(path, options);
+    const json = await response.json();
+    const isQuiet = quietStatuses && quietStatuses.includes(response.status);
+    if ((!response.ok && !isQuiet) || json.ok === false) toast(json.error || "Request failed", true);
+    else if (json.message && !isQuiet) toast(json.message);
+    refresh();
+    return json;
+  } catch (err) {
+    toast("Cannot reach detector.exe", true);
+    return null;
+  }
 }
 
 /* ---------------- navigation ---------------- */
@@ -292,15 +83,13 @@ window.addEventListener("hashchange", () => showPage(location.hash.slice(1)));
 async function refresh() {
   try {
     const response = await fetch("/api/state", { cache: "no-store" });
-    if (!response.ok) throw new Error("Status " + response.status);
     state = await response.json();
-    isShowcase = false;
     $("offline").hidden = true;
-    const banner = $("showcase-banner");
-    if (banner) banner.hidden = true;
     render();
   } catch (err) {
-    activateShowcaseMode();
+    $("offline").hidden = false;
+    $("mode-pill").textContent = "Offline";
+    $("mode-pill").className = "pill";
   }
 }
 
@@ -309,7 +98,7 @@ function render() {
   renderTopbar();
   const renderers = {
     overview: renderOverview, live: renderLive, intel: renderIntel, blocked: renderBlocked,
-    simulator: renderSimulator, performance: renderPerformance, settings: renderSettings,
+    login: renderLoginPage, simulator: renderSimulator, performance: renderPerformance, settings: renderSettings,
   };
   renderers[currentPage]();
 }
@@ -386,6 +175,18 @@ function renderOverview() {
   $("s-threats").textContent = fmt(c.active_threats);
   $("s-blocked").textContent = fmt(c.blocked_ips);
 
+  const banner = $("status-banner");
+  if (c.blocked_ips > 0) {
+    banner.className = "status-banner crit";
+    banner.textContent = `Protected — ${c.blocked_ips} IP${c.blocked_ips === 1 ? "" : "s"} Blocked`;
+  } else if (c.active_threats > 0) {
+    banner.className = "status-banner warn";
+    banner.textContent = `Monitoring — ${c.active_threats} Active Threat${c.active_threats === 1 ? "" : "s"}`;
+  } else {
+    banner.className = "status-banner ok";
+    banner.textContent = "System Normal — 0 IPs Blocked";
+  }
+
   drawLineChart($("chart-timeline"), state.timeline.labels, [
     { values: state.timeline.attempts, color: "#64748B" },
     { values: state.timeline.failed, color: "#F59E0B" },
@@ -460,6 +261,87 @@ function renderBlocked() {
   $("blocked-empty").hidden = state.blocked.length > 0;
 }
 
+/* ---------------- Login & OCR tester ---------------- */
+
+function renderLoginPage() {
+  $("login-feed").innerHTML = eventRows(state.events.slice(0, 12), false);
+  $("login-empty").hidden = state.events.length > 0;
+}
+
+function showVerdict(container, data, isOcrOnly) {
+  container.hidden = false;
+  if (!data) {
+    container.className = "verdict crit";
+    container.innerHTML = `<div class="verdict-title"><span>Offline</span></div><div class="verdict-msg">Cannot reach detector.exe.</div>`;
+    return;
+  }
+  let tone = "ok";
+  let title = "Normal";
+  if (isOcrOnly) {
+    tone = data.detected ? "crit" : "ok";
+    title = data.detected ? "OCR / Homoglyph Spoof Detected" : "No Spoofing Detected";
+  } else if (data.blocked || data.newly_banned) {
+    tone = "crit";
+    title = data.blocked ? "Blocked (Simulated)" : "IP Banned (Simulated)";
+  } else if (data.spoof_detected) {
+    tone = "crit";
+    title = "OCR / Homoglyph Attack Detected";
+  } else if (!data.authenticated) {
+    tone = "warn";
+    title = "Failed Login Logged";
+  } else {
+    tone = "ok";
+    title = "Authenticated";
+  }
+
+  const rows = [];
+  if (isOcrOnly) {
+    rows.push(["Input", data.input]);
+    rows.push(["Visual skeleton", data.skeleton || "–"]);
+    if (data.detected) {
+      rows.push(["Offending token", data.token]);
+      rows.push(["Mimics brand", data.matched_brand]);
+      rows.push(["Detection rule", data.technique]);
+    }
+    const msg = data.detected
+      ? `'${data.token}' visually mimics '${data.matched_brand}' (${data.technique}).`
+      : `'${data.input}' does not mimic any protected brand.`;
+    container.className = `verdict ${tone}`;
+    container.innerHTML = `
+      <div class="verdict-title"><span>${esc(title)}</span></div>
+      <div class="verdict-msg">${esc(msg)}</div>
+      <dl class="verdict-grid">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+    return;
+  }
+
+  if (data.spoof_detected) {
+    rows.push(["Offending token", data.token]);
+    rows.push(["Mimics brand", data.matched_brand]);
+    rows.push(["Visual skeleton", data.skeleton]);
+    rows.push(["Technique", data.technique]);
+  }
+  if (data.session_token) {
+    rows.push(["Session token", data.session_token.slice(0, 16) + "…"]);
+  }
+  rows.push(["Client IP", data.ip]);
+  rows.push(["Reason", data.label]);
+  rows.push(["Threat score", Number(data.score || 0).toFixed(1)]);
+
+  container.className = `verdict ${tone}`;
+  container.innerHTML = `
+    <div class="verdict-title"><span>${esc(title)}</span><span class="mono">${esc(data.ip)}</span></div>
+    <div class="verdict-msg">${esc(data.message)}</div>
+    <dl class="verdict-grid">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+}
+
+function setSignedIn(signedIn) {
+  if (signedIn) sessionStorage.setItem("lg_signed_in", "1");
+  else sessionStorage.removeItem("lg_signed_in");
+  $("login-screen").hidden = !!signedIn;
+  $("app-layout").hidden = !signedIn;
+  if (signedIn) render();
+}
+
 /* ---------------- Attack simulator ---------------- */
 
 function renderSimulator() {
@@ -516,7 +398,7 @@ function renderSettings() {
   const s = state.settings, form = $("settings-form");
   form.short.value = s.short_threshold; form.medium.value = s.medium_threshold; form.long.value = s.long_threshold;
   form.score.value = s.score_threshold; form.ban.value = s.ban_duration;
-  for (const key of ["short", "medium", "long", "username", "target", "recent"]) form["w_" + key].value = s.weights[key];
+  for (const key of ["short", "medium", "long", "username", "target", "recent", "homoglyph"]) form["w_" + key].value = s.weights[key];
   settingsLoaded = true;
 }
 
@@ -527,28 +409,25 @@ function prepareCanvas(canvas) {
   const ratio = window.devicePixelRatio || 1;
   const width = Math.floor(canvas.getBoundingClientRect().width) || canvas.clientWidth || 600;
   const height = Number(canvas.getAttribute("height")) || 220;
-  
   if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
     canvas.width = Math.floor(width * ratio);
     canvas.height = Math.floor(height * ratio);
   }
   canvas.style.height = height + "px";
-  
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  
-  // High-tech dark background with subtle radial gradient
   const bgGrad = ctx.createLinearGradient(0, 0, width, height);
   bgGrad.addColorStop(0, "#0F172A");
   bgGrad.addColorStop(1, "#0A0F1D");
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
-  
   ctx.font = "11px " + (getComputedStyle(document.body).fontFamily || "sans-serif");
   return { ctx, width, height };
 }
 
+// Top of the y axis: 4 x a "round" step (1, 2, 5, 10, 20, 50 ...), so all
+// four grid labels are whole, evenly spaced numbers.
 function niceMax(value) {
   const rough = Math.max(1, value / 4);
   const power = Math.pow(10, Math.floor(Math.log10(rough)));
@@ -556,33 +435,10 @@ function niceMax(value) {
   return 4 * rough;
 }
 
-// Interactive hover tracking
-let hoverX = null;
-let activeCanvas = null;
-
-function setupChartInteraction(canvas) {
-  if (canvas._hasInteractive) return;
-  canvas._hasInteractive = true;
-  canvas.addEventListener("mousemove", (e) => {
-    const rect = canvas.getBoundingClientRect();
-    hoverX = e.clientX - rect.left;
-    activeCanvas = canvas;
-    if (window.lastRenderTimeline) window.lastRenderTimeline();
-  });
-  canvas.addEventListener("mouseleave", () => {
-    hoverX = null;
-    activeCanvas = null;
-    if (window.lastRenderTimeline) window.lastRenderTimeline();
-  });
-}
-
 function drawLineChart(target, labels, series) {
   if (!target) return;
-  
-  // If target is an SVG element
   if (target.tagName && target.tagName.toLowerCase() === "svg") {
     drawSvgTimeline(target, labels, series);
-    return;
   }
 }
 
@@ -591,9 +447,9 @@ function drawSvgTimeline(svg, labels, series) {
   const left = 40, right = 16, top = 20, bottom = 26;
   const plotW = W - left - right;
   const plotH = H - top - bottom;
-  
-  const allZero = series.every(s => s.values.every(v => v === 0));
-  const rawMax = Math.max(1, ...series.flatMap(s => s.values));
+
+  const allZero = series.every((s) => s.values.every((v) => v === 0));
+  const rawMax = Math.max(1, ...series.flatMap((s) => s.values));
   const max = allZero ? 10 : niceMax(rawMax);
   const count = labels.length || 1;
   const step = plotW / Math.max(1, count - 1);
@@ -619,48 +475,39 @@ function drawSvgTimeline(svg, labels, series) {
         <feDropShadow dx="0" dy="0" stdDeviation="2" flood-color="#38BDF8" flood-opacity="0.6"/>
       </filter>
     </defs>
-    <!-- Dark Slate Cyber Background -->
     <rect width="${W}" height="${H}" fill="#0B1120" rx="8"/>
   `;
 
-  // Grid Lines and Y-Axis Labels
   for (let i = 0; i <= 4; i++) {
     const y = top + plotH - (plotH * i) / 4;
-    out += `<line x1="${left}" y1="${y}" x2="${W - right}" y2="${y}" stroke="${i === 0 ? '#334155' : 'rgba(51, 65, 85, 0.45)'}" stroke-width="1"/>`;
+    out += `<line x1="${left}" y1="${y}" x2="${W - right}" y2="${y}" stroke="${i === 0 ? "#334155" : "rgba(51, 65, 85, 0.45)"}" stroke-width="1"/>`;
     out += `<text x="${left - 8}" y="${y + 4}" fill="#64748B" font-size="10" font-family="'Cascadia Mono', monospace" text-anchor="end">${Math.round((max * i) / 4)}</text>`;
   }
 
-  // X-Axis Labels
   labels.forEach((label, i) => {
     if (i % 5 !== 0 && i !== count - 1) return;
     const x = left + i * step;
-    const anchor = i === count - 1 ? 'end' : i === 0 ? 'start' : 'middle';
-    out += `<text x="${x}" y="${H - 8}" fill="#64748B" font-size="10" font-family="'Segoe UI', sans-serif" text-anchor="${anchor}">${label}</text>`;
+    const anchor = i === count - 1 ? "end" : i === 0 ? "start" : "middle";
+    out += `<text x="${x}" y="${H - 8}" fill="#64748B" font-size="10" font-family="'Segoe UI', sans-serif" text-anchor="${anchor}">${esc(label)}</text>`;
   });
 
   if (allZero) {
-    // Pulse line guide
     out += `<line x1="${left}" y1="${top + plotH}" x2="${W - right}" y2="${top + plotH}" stroke="rgba(56, 189, 248, 0.2)" stroke-dasharray="4,4" stroke-width="1.5"/>`;
-    
-    // Status Badge
     const bw = 320, bh = 46, bx = left + (plotW - bw) / 2, by = top + (plotH - bh) / 2;
     out += `
       <rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="8" fill="rgba(15, 23, 42, 0.92)" stroke="#1E293B" stroke-width="1.5"/>
       <circle cx="${bx + 20}" cy="${by + 23}" r="4" fill="#22C55E"/>
       <text x="${bx + 34}" y="${by + 20}" fill="#F8FAFC" font-size="12" font-weight="600" font-family="'Segoe UI', sans-serif">Real-Time Ingestion Active</text>
-      <text x="${bx + 34}" y="${by + 36}" fill="#94A3B8" font-size="10.5" font-family="'Segoe UI', sans-serif">Click "Start" on top or run an Attack Simulation</text>
+      <text x="${bx + 34}" y="${by + 36}" fill="#94A3B8" font-size="10.5" font-family="'Segoe UI', sans-serif">Run an Attack Simulation or test Login Portal</text>
     `;
     svg.innerHTML = out;
     return;
   }
 
-  // Draw Series (Attempts, Failed, Suspicious)
   const gradMap = { "#64748B": "url(#grad-attempts)", "#F59E0B": "url(#grad-failed)", "#EF4444": "url(#grad-suspicious)", "#38BDF8": "url(#grad-attempts)" };
-
   series.forEach((s) => {
     if (!s.values || s.values.length === 0) return;
     let dLine = "", dArea = "";
-    
     s.values.forEach((v, i) => {
       const x = left + i * step;
       const y = top + plotH - (plotH * Math.min(max, Math.max(0, v))) / max;
@@ -672,21 +519,13 @@ function drawSvgTimeline(svg, labels, series) {
         dArea += ` L ${x.toFixed(1)} ${y.toFixed(1)}`;
       }
     });
-
     const lastX = (left + (s.values.length - 1) * step).toFixed(1);
     dArea += ` L ${lastX} ${(top + plotH).toFixed(1)} Z`;
-
     const color = s.color.includes("64748B") ? "#38BDF8" : s.color;
     const grad = gradMap[s.color] || gradMap["#38BDF8"];
-
-    // Area fill
     out += `<path d="${dArea}" fill="${grad}"/>`;
-
-    // Line stroke with glow
-    const filter = color === "#EF4444" ? 'filter="url(#glow-red)"' : color === "#38BDF8" ? 'filter="url(#glow-blue)"' : '';
-    out += `<path d="${dLine}" fill="none" stroke="${color}" stroke-width="${color === '#EF4444' ? '2.5' : '2'}" ${filter}/>`;
-
-    // Peak dots for suspicious spikes
+    const filter = color === "#EF4444" ? 'filter="url(#glow-red)"' : color === "#38BDF8" ? 'filter="url(#glow-blue)"' : "";
+    out += `<path d="${dLine}" fill="none" stroke="${color}" stroke-width="${color === "#EF4444" ? "2.5" : "2"}" ${filter}/>`;
     if (color === "#EF4444") {
       s.values.forEach((v, i) => {
         if (v > 0) {
@@ -697,9 +536,9 @@ function drawSvgTimeline(svg, labels, series) {
       });
     }
   });
-
   svg.innerHTML = out;
 }
+
 function drawBarChart(canvas, labels, series) {
   const prep = prepareCanvas(canvas);
   if (!prep) return;
@@ -784,12 +623,124 @@ function wire() {
   $("btn-undo").addEventListener("click", async () => { await post("/api/settings/undo"); settingsLoaded = false; });
   $("btn-defaults").addEventListener("click", async () => { await post("/api/settings/defaults"); settingsLoaded = false; });
   window.addEventListener("resize", render);
+
+  const presets = {
+    valid:      ["admin@microsoft.com", "Guard@2026"],
+    rnicrosoft: ["alice@rnicrosoft.com", "password123"],
+    vvipro:     ["hr@vvipro.com", "password123"],
+    g00gle:     ["admin@g00gle.com", "password123"],
+    paypa1:     ["pay@paypa1.com", "password123"],
+    vvindows:   ["admin@vvindows.com", "password123"],
+    wrong:      ["admin@microsoft.com", "wrongpass1"],
+  };
+  document.addEventListener("click", (e) => {
+    const p = e.target.closest("[data-preset]");
+    if (p && presets[p.dataset.preset]) {
+      $("gate-user").value = presets[p.dataset.preset][0];
+      $("gate-pass").value = presets[p.dataset.preset][1];
+    }
+    const dp = e.target.closest("[data-dash-preset]");
+    if (dp && presets[dp.dataset.dashPreset]) {
+      $("dash-user").value = presets[dp.dataset.dashPreset][0];
+      $("dash-pass").value = presets[dp.dataset.dashPreset][1];
+    }
+  });
+
+  let gateMode = "login";
+  document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      gateMode = btn.dataset.authMode;
+      document.querySelectorAll("[data-auth-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      const isReg = gateMode === "register";
+      $("gate-ip-row").hidden = isReg;
+      $("gate-presets").hidden = isReg;
+      $("gate-submit-btn").textContent = isReg ? "Create Account" : "Sign In";
+      $("gate-verdict").hidden = true;
+    });
+  });
+
+  $("gate-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    if (gateMode === "register") {
+      const answer = await post("/api/auth/register", { username: data.username, password: data.password });
+      if (answer && answer.ok) {
+        $("gate-verdict").hidden = false;
+        $("gate-verdict").className = "verdict ok";
+        $("gate-verdict").innerHTML = `<div class="verdict-title"><span>Account Created</span></div><div class="verdict-msg">${esc(answer.message)}</div>`;
+      }
+      return;
+    }
+    const answer = await post("/api/auth/login", data, undefined, [401, 403]);
+    if (answer && answer.ok) {
+      showVerdict($("gate-verdict"), answer, false);
+      if (answer.authenticated) {
+        setTimeout(() => setSignedIn(true), 450);
+      }
+    }
+  });
+
+  $("btn-skip-login").addEventListener("click", () => setSignedIn(true));
+  $("btn-logout").addEventListener("click", () => {
+    $("gate-verdict").hidden = true;
+    setSignedIn(false);
+  });
+
+  let dashMode = "login";
+  document.querySelectorAll("[data-dash-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      dashMode = btn.dataset.dashMode;
+      document.querySelectorAll("[data-dash-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      const isReg = dashMode === "register";
+      $("dash-ip-row").hidden = isReg;
+      $("dash-presets").hidden = isReg;
+      $("dash-auth-title").textContent = isReg ? "Create Account" : "Test Sign-In";
+      $("dash-auth-btn").textContent = isReg ? "Register User" : "Submit Login";
+      $("dash-verdict").hidden = true;
+    });
+  });
+
+  $("dash-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    if (dashMode === "register") {
+      const answer = await post("/api/auth/register", { username: data.username, password: data.password });
+      if (answer && answer.ok) {
+        $("dash-verdict").hidden = false;
+        $("dash-verdict").className = "verdict ok";
+        $("dash-verdict").innerHTML = `<div class="verdict-title"><span>Account Created</span></div><div class="verdict-msg">${esc(answer.message)}</div>`;
+      }
+      return;
+    }
+    const answer = await post("/api/auth/login", data, undefined, [401, 403]);
+    if (answer && answer.ok) showVerdict($("dash-verdict"), answer, false);
+  });
+
+  $("ocr-check-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    const answer = await post("/api/ocr/check", data);
+    if (answer && answer.ok) showVerdict($("ocr-result"), answer, true);
+  });
+
+  $("ocr-brand-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    const answer = await post("/api/ocr/brands", data);
+    if (answer && answer.ok) $("brand-input").value = "";
+  });
 }
 
 wire();
+setSignedIn(sessionStorage.getItem("lg_signed_in") === "1");
 showPage(location.hash.slice(1) || "overview");
 if (location.protocol === "file:") {
-  activateShowcaseMode();
+  // Opened by double-clicking index.html: the browser cannot talk to the C
+  // program this way, so explain the right way instead of polling.
+  $("offline").hidden = false;
+  $("offline").innerHTML = "You opened <code>index.html</code> as a file, so it cannot talk to the C program. " +
+    "Run <code>.\\run.bat</code> in the project folder, then type <b>http://localhost:8080</b> into the address bar.";
+  $("mode-pill").textContent = "Not connected";
 } else {
   refresh();
   setInterval(refresh, 1000);

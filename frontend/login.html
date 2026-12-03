@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Login Guard — Sign In</title>
+<script>
+  try { sessionStorage.removeItem("lg_signed_in"); } catch (e) {}
+  location.replace("/");
+</script>
+</head>
+<body>
+<p>Redirecting to <a href="/">Login Guard sign-in</a>...</p>
+</body>
+</html>

@@ -83,6 +83,14 @@ static int make_sample(const char *data_dir) {
 
 int main(int argc, char **argv) {
     int first_port = 8080;
+    const char *bind_host = "127.0.0.1";
+    const char *env_port = getenv("PORT");
+    const char *env_host = getenv("HOST");
+    if (env_port != NULL && atoi(env_port) >= 1 && atoi(env_port) <= 65535)
+        first_port = atoi(env_port);
+    if (env_host != NULL && strcmp(env_host, "0.0.0.0") == 0)
+        bind_host = "0.0.0.0";
+
     char frontend_dir[256], data_dir[256];
     find_folders(frontend_dir, data_dir, (int)sizeof frontend_dir);
 
@@ -90,6 +98,8 @@ int main(int argc, char **argv) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             first_port = atoi(argv[++i]);
             if (first_port < 1024 || first_port > 65000) first_port = 8080;
+        } else if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) {
+            bind_host = argv[++i];
         } else if (strcmp(argv[i], "--evaluate") == 0) {
             Settings s;
             EvalResults r;
@@ -101,7 +111,7 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--make-sample") == 0) {
             return make_sample(data_dir);
         } else {
-            printf("Usage: detector [--port N] [--evaluate] [--make-sample]\n");
+            printf("Usage: detector [--port N] [--host 127.0.0.1|0.0.0.0] [--evaluate] [--make-sample]\n");
             return 1;
         }
     }
@@ -110,7 +120,7 @@ int main(int argc, char **argv) {
     if (!app_init(&app, data_dir)) { printf("Out of memory.\n"); return 1; }
     if (!server_startup()) { printf("Could not start the network library (WSAStartup failed).\n"); return 1; }
     int port = 0;
-    if (!server_open(first_port, 20, &port)) {
+    if (!server_open_host(bind_host, first_port, 20, &port)) {
         printf("Could not open any port from %d to %d. Close other programs or use --port.\n",
                first_port, first_port + 19);
         server_cleanup();
@@ -121,7 +131,7 @@ int main(int argc, char **argv) {
         printf("WARNING: frontend/index.html not found. Start detector from the project folder.\n");
 
     printf("\n  Brute-Force Attack Detector (simulation only - nothing is really blocked)\n");
-    printf("  Dashboard:  http://localhost:%d\n", port);
+    printf("  Dashboard:  http://%s:%d\n", strcmp(bind_host, "0.0.0.0") == 0 ? "localhost" : bind_host, port);
     if (port != first_port) printf("  (port %d was busy, so %d is used)\n", first_port, port);
     printf("  Press Ctrl+C to stop.\n\n");
     fflush(stdout);

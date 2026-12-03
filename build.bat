@@ -14,7 +14,7 @@ if errorlevel 1 (
 )
 gcc --version | findstr /i "gcc"
 set CFLAGS=-std=c11 -Wall -Wextra -pedantic -O2 -g
-set LIB=backend\deque.c backend\hashtable.c backend\heap.c backend\circular_queue.c backend\linkedlist.c backend\stack.c backend\parser.c backend\detector.c backend\simulator.c backend\baseline.c backend\evaluation.c backend\platform.c backend\json.c backend\app.c backend\api.c backend\server.c
+set LIB=backend\deque.c backend\hashtable.c backend\heap.c backend\circular_queue.c backend\linkedlist.c backend\stack.c backend\parser.c backend\homoglyph.c backend\auth.c backend\detector.c backend\simulator.c backend\baseline.c backend\evaluation.c backend\platform.c backend\json.c backend\app.c backend\api.c backend\server.c
 
 if exist backend\main.c (
     echo Building detector.exe ...
@@ -26,7 +26,7 @@ if exist backend\main.c (
 )
 
 echo Building unit tests ...
-for %%T in (test_deque test_hashtable test_heap test_circular_queue test_linkedlist test_stack test_parser test_detector test_simulator test_evaluation test_api test_server) do (
+for %%T in (test_deque test_hashtable test_heap test_circular_queue test_linkedlist test_stack test_parser test_homoglyph test_auth test_detector test_simulator test_evaluation test_api test_server) do (
     gcc %CFLAGS% tests\%%T.c %LIB% -o %%T.exe -lws2_32
     if errorlevel 1 ( echo [ERROR] %%T failed to compile. & exit /b 1 )
 )

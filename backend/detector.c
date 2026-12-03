@@ -39,6 +39,7 @@ void settings_set_defaults(Settings *s) {
     s->weight_username = 8.0;
     s->weight_target = 10.0;
     s->weight_recent = 5.0;
+    s->weight_homoglyph = 30.0;
 }
 
 static int clamp_int(int *value, int low, int high) {
@@ -66,13 +67,14 @@ int settings_validate(Settings *s) {
     ok &= clamp_double(&s->weight_username, 0.0, 1000.0);
     ok &= clamp_double(&s->weight_target, 0.0, 1000.0);
     ok &= clamp_double(&s->weight_recent, 0.0, 1000.0);
+    ok &= clamp_double(&s->weight_homoglyph, 0.0, 1000.0);
     return ok;
 }
 
 /* ======================= display helpers ======================= */
 
 static const char *CATEGORY_NAMES[CATEGORY_COUNT] = {
-    "Fast brute-force", "Low-and-slow", "Credential stuffing", "Distributed attack"
+    "Fast brute-force", "Low-and-slow", "Credential stuffing", "Distributed attack", "OCR / Homoglyph"
 };
 
 const char *category_name_of_bit(int bit_index) {
@@ -82,6 +84,7 @@ const char *category_name_of_bit(int bit_index) {
 
 /* When an IP has several categories we show the most specific one. */
 const char *category_primary_name(int flags) {
+    if (flags & CAT_HOMOGLYPH)   return CATEGORY_NAMES[4];
     if (flags & CAT_FAST)        return CATEGORY_NAMES[0];
     if (flags & CAT_STUFFING)    return CATEGORY_NAMES[2];
     if (flags & CAT_DISTRIBUTED) return CATEGORY_NAMES[3];
@@ -169,7 +172,7 @@ static void zero_counters(Detector *d) {
     d->last_tick = 0;
     d->last_user_prune = 0;
     d->total_events = d->total_failed = d->total_success = 0;
-    d->blocked_events = d->out_of_order_events = 0;
+    d->blocked_events = d->out_of_order_events = d->homoglyph_events = 0;
     d->total_bans = d->bans_dropped = d->distributed_usernames = 0;
     for (int i = 0; i < CATEGORY_COUNT; i++) d->category_counts[i] = 0;
 }
@@ -238,12 +241,13 @@ static double compute_score(const Settings *s, const IpRecord *rec, long long no
     int extra_usernames = distinct_usernames > 1 ? distinct_usernames - 1 : 0;
     int recent = rec->last_failure > 0 && now - rec->last_failure < SHORT_WINDOW;
 
-    return s->weight_short    * deque_size(rec->short_window)
-         + s->weight_medium   * deque_size(rec->medium_window)
-         + s->weight_long     * deque_size(rec->long_window)
-         + s->weight_username * extra_usernames
-         + s->weight_target   * rec->target_failures
-         + s->weight_recent   * (recent ? 1 : 0);
+    return s->weight_short     * deque_size(rec->short_window)
+         + s->weight_medium    * deque_size(rec->medium_window)
+         + s->weight_long      * deque_size(rec->long_window)
+         + s->weight_username  * extra_usernames
+         + s->weight_target    * rec->target_failures
+         + s->weight_recent    * (recent ? 1 : 0)
+         + s->weight_homoglyph * rec->homoglyph_attempts;
 }
 
 /* Put the new score in the record AND in the heap (O(log n)). */
@@ -261,6 +265,7 @@ static void end_activity_period(IpRecord *rec) {
         rec->failed_usernames = fresh;
     }
     rec->target_failures = 0;
+    rec->homoglyph_attempts = 0;
     rec->flags = 0;
 }
 
@@ -292,6 +297,18 @@ static void flag_category(Detector *d, IpRecord *rec, int flag, const char *user
         snprintf(message, sizeof message, "Possible credential stuffing: %d different usernames failed",
                  ht_count(rec->failed_usernames));
         break;
+    case CAT_HOMOGLYPH: {
+        HomoglyphMatch hg;
+        if (homoglyph_check(username, &hg)) {
+            snprintf(message, sizeof message,
+                     "Possible OCR/homoglyph spoof: '%.32s' mimics '%.24s' (%.48s)",
+                     username ? username : "", hg.matched_brand, hg.technique);
+        } else {
+            snprintf(message, sizeof message, "Possible OCR/homoglyph spoofing attempt on '%s'",
+                     username ? username : "");
+        }
+        break;
+    }
     default:
         snprintf(message, sizeof message, "IP takes part in a possible distributed attack on '%s'",
                  username);
@@ -306,6 +323,8 @@ static void check_categories(Detector *d, IpRecord *rec, const char *username) {
     int medium_count = deque_size(rec->medium_window);
     int long_count = deque_size(rec->long_window);
 
+    if (rec->homoglyph_attempts > 0)
+        flag_category(d, rec, CAT_HOMOGLYPH, username);
     if (short_count >= s->short_threshold)
         flag_category(d, rec, CAT_FAST, username);
     /* "spread out": the windows are full even though the short window is not */
@@ -369,12 +388,14 @@ static void flag_dominant_category(Detector *d, IpRecord *rec) {
                      + s->weight_long * deque_size(rec->long_window);
     double stuffing_part = s->weight_username * (distinct > 1 ? distinct - 1 : 0);
     double distributed_part = s->weight_target * rec->target_failures;
+    double homoglyph_part = s->weight_homoglyph * rec->homoglyph_attempts;
 
     int best = CAT_FAST;
     double best_points = fast_part;
     if (slow_part > best_points)        { best = CAT_SLOW;        best_points = slow_part; }
     if (stuffing_part > best_points)    { best = CAT_STUFFING;    best_points = stuffing_part; }
     if (distributed_part > best_points) { best = CAT_DISTRIBUTED; best_points = distributed_part; }
+    if (homoglyph_part > best_points)   { best = CAT_HOMOGLYPH;   best_points = homoglyph_part; }
     flag_category(d, rec, best, "");
 }
 
@@ -467,12 +488,31 @@ static IpRecord *get_or_create_ip(Detector *d, const char *ip) {
 /* A SUCCESSFUL login proves this IP knows the password of this username, so
  * earlier typos for that username from this IP no longer count towards
  * "many different usernames" (credential stuffing) or towards the username's
- * list of failing IPs (distributed attack). The time windows are NOT changed. */
+ * list of failing IPs (distributed attack). Also forgives 1-edit typos (Option B)
+ * on the same IP (ignoring numbered accounts like staff01 vs staff02). */
 static void forgive_username(Detector *d, IpRecord *rec, const char *username) {
     void *value = NULL;
     if (ht_remove(rec->failed_usernames, username, &value)) free(value);
     UserStats *user = (UserStats *)ht_get(d->users, username);
     if (user != NULL && ht_remove(user->failing_ips, rec->ip, &value)) free(value);
+
+    if (strlen(username) >= 5 && ht_count(rec->failed_usernames) > 0) {
+        char typos[16][HT_KEY_MAX];
+        int typo_count = 0;
+        for (int b = 0; b < rec->failed_usernames->bucket_count && typo_count < 16; b++) {
+            for (HashNode *n = rec->failed_usernames->buckets[b]; n != NULL && typo_count < 16; n = n->next) {
+                if (homoglyph_matches_target(n->key, username, NULL) &&
+                    homoglyph_edit_distance(n->key, username) <= 1) {
+                    copy_text(typos[typo_count++], HT_KEY_MAX, n->key);
+                }
+            }
+        }
+        for (int i = 0; i < typo_count; i++) {
+            if (ht_remove(rec->failed_usernames, typos[i], &value)) free(value);
+            UserStats *tu = (UserStats *)ht_get(d->users, typos[i]);
+            if (tu != NULL && ht_remove(tu->failing_ips, rec->ip, &value)) free(value);
+        }
+    }
 }
 
 static void set_label(EventResult *r, const char *text) {
@@ -517,6 +557,22 @@ void detector_process(Detector *d, const LoginEvent *event, EventResult *result)
     }
     rec->total_attempts++;
 
+    int is_homoglyph = homoglyph_check(event->username, NULL);
+    if (!is_homoglyph && !event->success && ht_count(rec->failed_usernames) > 0 && ht_count(rec->failed_usernames) <= 16) {
+        for (int b = 0; b < rec->failed_usernames->bucket_count && !is_homoglyph; b++) {
+            for (HashNode *n = rec->failed_usernames->buckets[b]; n != NULL; n = n->next) {
+                if (homoglyph_matches_target(event->username, n->key, NULL)) {
+                    is_homoglyph = 1;
+                    break;
+                }
+            }
+        }
+    }
+    if (is_homoglyph) {
+        d->homoglyph_events++;
+        rec->homoglyph_attempts++;
+    }
+
     /* 4. a failure goes into all three windows and the username tables */
     if (!event->success) {
         rec->total_failures++;
@@ -540,7 +596,7 @@ void detector_process(Detector *d, const LoginEvent *event, EventResult *result)
         if (targeted > rec->target_failures) rec->target_failures = targeted;
     } else {
         rec->total_successes++;
-        forgive_username(d, rec, event->username);
+        if (!is_homoglyph) forgive_username(d, rec, event->username);
     }
 
     /* 5. slide the windows, rescore, re-rank */
@@ -554,6 +610,8 @@ void detector_process(Detector *d, const LoginEvent *event, EventResult *result)
             start_ban(d, rec);
             result->newly_banned = rec->is_banned;
         }
+    } else if (is_homoglyph) {
+        flag_category(d, rec, CAT_HOMOGLYPH, event->username);
     }
 
     result->flags = rec->flags;

@@ -67,6 +67,7 @@ static void add_settings(StrBuf *out, const Settings *s) {
     sb_append(out, ",\"username\":"); sb_json_number(out, s->weight_username);
     sb_append(out, ",\"target\":"); sb_json_number(out, s->weight_target);
     sb_append(out, ",\"recent\":"); sb_json_number(out, s->weight_recent);
+    sb_append(out, ",\"homoglyph\":"); sb_json_number(out, s->weight_homoglyph);
     sb_appendf(out, "},\"windows\":{\"short\":%d,\"medium\":%d,\"long\":%d}", SHORT_WINDOW, MEDIUM_WINDOW, LONG_WINDOW);
     sb_appendf(out, ",\"fixed\":{\"stuffing_usernames\":%d,\"stuffing_min_failures\":%d,"
                "\"distributed_ips\":%d,\"distributed_min_failures\":%d}}",
@@ -223,15 +224,17 @@ void api_build_state(const App *app, StrBuf *out) {
     sb_append(out, "{\"mode\":"); sb_json_string(out, app_mode_name(app->mode));
     sb_append(out, ",\"source\":"); sb_json_string(out, app->source);
     sb_append(out, ",\"speed\":"); sb_json_number(out, app->speed);
-    sb_append(out, ",\"sim_time\":"); sb_json_string(out, app->stream.count ? clock_text : "");
+    sb_append(out, ",\"sim_time\":"); sb_json_string(out, (app->stream.count || app->sim_clock > 0) ? clock_text : "");
     sb_appendf(out, ",\"progress\":{\"processed\":%d,\"total\":%d}", app->next_index, app->stream.count);
 
     sb_appendf(out, ",\"counters\":{\"total_attempts\":%lld,\"failed\":%lld,\"success\":%lld,"
                "\"blocked_events\":%lld,\"active_threats\":%d,\"blocked_ips\":%d,\"total_bans\":%d,"
-               "\"tracked_ips\":%d,\"alerts\":%d,\"out_of_order\":%lld,\"bans_dropped\":%d}",
+               "\"tracked_ips\":%d,\"alerts\":%d,\"out_of_order\":%lld,\"bans_dropped\":%d,"
+               "\"homoglyph_events\":%lld,\"auth_users\":%d}",
                d->total_events, d->total_failed, d->total_success, d->blocked_events,
                detector_active_threats(d), cq_active_count(d->bans), d->total_bans, ht_count(d->ips),
-               d->alerts->next_id - 1, d->out_of_order_events, d->bans_dropped);
+               d->alerts->next_id - 1, d->out_of_order_events, d->bans_dropped,
+               d->homoglyph_events, auth_store_count(&app->auth));
 
     sb_append(out, ",\"categories\":[");
     for (int bit = 0; bit < CATEGORY_COUNT; bit++) {
@@ -269,6 +272,7 @@ static int attack_type_from_text(const char *text) {
     if (strcmp(text, "slow") == 0)        return LABEL_SLOW;
     if (strcmp(text, "stuffing") == 0)    return LABEL_STUFFING;
     if (strcmp(text, "distributed") == 0) return LABEL_DISTRIBUTED;
+    if (strcmp(text, "homoglyph") == 0 || strcmp(text, "ocr") == 0) return LABEL_HOMOGLYPH;
     if (strcmp(text, "mixed") == 0)       return SIM_MIXED;
     return -1;
 }
@@ -279,7 +283,7 @@ static int handle_simulate(App *app, const char *body, double wall_now, StrBuf *
     int number;
     sim_config_defaults(&c);
     if (!form_get(body, "type", text, sizeof text) || (c.attack_type = attack_type_from_text(text)) < 0)
-        return error_message(out, 400, "type must be normal, fast, slow, stuffing, distributed or mixed");
+        return error_message(out, 400, "type must be normal, fast, slow, stuffing, distributed, homoglyph or mixed");
     if (form_get_int(body, "attempts", &number)) {
         if (number < 1 || number > 5000) return error_message(out, 400, "attempts must be 1..5000");
         c.attempts = number;
@@ -319,9 +323,150 @@ static int handle_settings(App *app, const char *body, StrBuf *out) {
     form_get_double(body, "w_username", &s.weight_username);
     form_get_double(body, "w_target", &s.weight_target);
     form_get_double(body, "w_recent", &s.weight_recent);
+    form_get_double(body, "w_homoglyph", &s.weight_homoglyph);
     int unchanged = settings_validate(&s);
     app_set_settings(app, &s);
     return ok_message(out, unchanged ? "Settings saved" : "Settings saved (some values were adjusted into the allowed range)");
+}
+
+static int handle_ocr_check(const char *body, StrBuf *out) {
+    char username[EVENT_USER_MAX] = "";
+    char skel[HOMOGLYPH_TOKEN_MAX] = "";
+    if (!form_get(body, "username", username, sizeof username) || username[0] == '\0') {
+        if (!form_get(body, "email", username, sizeof username) || username[0] == '\0')
+            return error_message(out, 400, "username or email missing");
+    }
+    HomoglyphMatch hg;
+    homoglyph_check(username, &hg);
+    homoglyph_skeleton(hg.detected ? hg.token : username, skel, sizeof skel);
+
+    sb_append(out, "{\"ok\":true,\"input\":"); sb_json_string(out, username);
+    sb_append(out, ",\"skeleton\":"); sb_json_string(out, skel);
+    sb_appendf(out, ",\"detected\":%s", hg.detected ? "true" : "false");
+    sb_append(out, ",\"token\":"); sb_json_string(out, hg.token);
+    sb_append(out, ",\"matched_brand\":"); sb_json_string(out, hg.matched_brand);
+    sb_append(out, ",\"technique\":"); sb_json_string(out, hg.technique);
+    sb_appendf(out, ",\"brand_count\":%d}", homoglyph_brand_count());
+    return 200;
+}
+
+static int handle_ocr_brands(const char *body, StrBuf *out) {
+    char brand[HOMOGLYPH_TOKEN_MAX] = "";
+    if (!form_get(body, "brand", brand, sizeof brand) || brand[0] == '\0')
+        return error_message(out, 400, "brand missing");
+    if (!homoglyph_add_brand(brand))
+        return error_message(out, 400, "brand must be 3-63 letters/digits (no spaces or symbols)");
+    sb_append(out, "{\"ok\":true,\"brand\":");
+    sb_json_string(out, brand);
+    sb_appendf(out, ",\"brand_count\":%d,\"message\":\"Protected brand added\"}", homoglyph_brand_count());
+    return 200;
+}
+
+static int handle_auth_register(App *app, const char *body, StrBuf *out) {
+    char username[64] = "";
+    char password[80] = "";
+    char probe_line[160];
+    LoginEvent probe;
+
+    if (!form_get(body, "username", username, sizeof username) || username[0] == '\0')
+        return error_message(out, 400, "Username or email is required");
+    if (!form_get(body, "password", password, sizeof password) || strlen(password) < 4)
+        return error_message(out, 400, "Password must be at least 4 characters");
+
+    snprintf(probe_line, sizeof probe_line, "2026-01-01 00:00:00,127.0.0.1,%s,FAILED", username);
+    if (!parse_line(probe_line, &probe))
+        return error_message(out, 400, "Username must be 1-32 characters with no spaces");
+
+    HomoglyphMatch hg;
+    if (homoglyph_check(probe.username, &hg)) {
+        char err[180];
+        snprintf(err, sizeof err, "Cannot register lookalike/spoofed name '%.32s' (mimics '%.24s')",
+                 hg.token, hg.matched_brand);
+        return error_message(out, 400, err);
+    }
+
+    int rc = auth_store_register(&app->auth, probe.username, password, "user");
+    if (rc == -1) return error_message(out, 409, "That username is already registered");
+    if (rc == 0)  return error_message(out, 400, "Could not register account");
+
+    sb_append(out, "{\"ok\":true,\"username\":");
+    sb_json_string(out, probe.username);
+    sb_appendf(out, ",\"auth_users\":%d,\"message\":\"Account created (salted SHA-256). You can sign in now.\"}",
+               auth_store_count(&app->auth));
+    return 200;
+}
+
+static int handle_login(App *app, const char *body, StrBuf *out) {
+    char username[64] = "";
+    char password[80] = "";
+    char ip[EVENT_IP_MAX] = "127.0.0.1";
+    char probe_line[160];
+    LoginEvent probe;
+
+    if (!form_get(body, "username", username, sizeof username) || username[0] == '\0')
+        return error_message(out, 400, "Email or username is required");
+    form_get(body, "password", password, sizeof password);
+    if (form_get(body, "ip", ip, sizeof ip) && ip[0] == '\0')
+        copy_text(ip, sizeof ip, "127.0.0.1");
+
+    /* Reuse parser validation for IPv4 + safe 1-32 char username/email. */
+    snprintf(probe_line, sizeof probe_line, "2026-01-01 00:00:00,%s,%s,FAILED", ip, username);
+    if (!parse_line(probe_line, &probe))
+        return error_message(out, 400, "Enter a valid IPv4 address and 1-32 char email/username (no spaces)");
+
+    /* 1. Prevention check first: is this IP already blocked? */
+    const IpRecord *existing = detector_get_ip(app->detector, probe.ip);
+    int was_banned = (existing != NULL && existing->is_banned);
+
+    /* 2. OCR/homoglyph + salted SHA-256 credential verification */
+    HomoglyphMatch hg;
+    homoglyph_check(probe.username, &hg);
+    int creds_ok = (!was_banned && !hg.detected && auth_store_verify(&app->auth, probe.username, password));
+
+    /* 3. Feed the detector in real time */
+    EventResult res;
+    app_submit_live(app, probe.ip, probe.username, creds_ok, &res);
+
+    int authenticated = (!res.blocked && creds_ok) ? 1 : 0;
+    char skel[HOMOGLYPH_TOKEN_MAX] = "";
+    char token[33] = "";
+    homoglyph_skeleton(hg.detected ? hg.token : probe.username, skel, sizeof skel);
+    if (authenticated) auth_generate_token(&app->auth, probe.username, app->sim_clock, token);
+
+    char msg[200];
+    if (res.blocked) {
+        snprintf(msg, sizeof msg, "Blocked by Login Guard: IP %s is temporarily banned.", probe.ip);
+    } else if (hg.detected) {
+        snprintf(msg, sizeof msg, "OCR / Homoglyph attack detected: '%.32s' mimics '%.24s' (%.48s)%s.",
+                 hg.token, hg.matched_brand, hg.technique,
+                 res.newly_banned ? " - IP is now blocked" : "");
+    } else if (res.newly_banned) {
+        snprintf(msg, sizeof msg, "Too many failed logins from %s - IP blocked (simulated).", probe.ip);
+    } else if (authenticated) {
+        snprintf(msg, sizeof msg, "Signed in as %s.", probe.username);
+    } else {
+        snprintf(msg, sizeof msg, "Invalid username or password (logged as failed attempt).");
+    }
+
+    int status = authenticated ? 200 : (res.blocked || res.newly_banned ? 403 : 401);
+    sb_appendf(out, "{\"ok\":true,\"authenticated\":%s,\"blocked\":%s,\"newly_banned\":%s,"
+               "\"spoof_detected\":%s",
+               authenticated ? "true" : "false",
+               res.blocked ? "true" : "false",
+               res.newly_banned ? "true" : "false",
+               hg.detected ? "true" : "false");
+    if (authenticated) { sb_append(out, ",\"session_token\":"); sb_json_string(out, token); }
+    sb_append(out, ",\"ip\":"); sb_json_string(out, probe.ip);
+    sb_append(out, ",\"username\":"); sb_json_string(out, probe.username);
+    sb_append(out, ",\"token\":"); sb_json_string(out, hg.token);
+    sb_append(out, ",\"matched_brand\":"); sb_json_string(out, hg.matched_brand);
+    sb_append(out, ",\"skeleton\":"); sb_json_string(out, skel);
+    sb_append(out, ",\"technique\":"); sb_json_string(out, hg.technique);
+    sb_append(out, ",\"label\":"); sb_json_string(out, res.label);
+    sb_append(out, ",\"score\":"); sb_json_number(out, res.score);
+    sb_append(out, ",\"message\":"); sb_json_string(out, msg);
+    sb_append(out, "}");
+    return status;
 }
 
 int api_handle(App *app, const char *method, const char *path, const char *body,
@@ -406,5 +551,10 @@ int api_handle(App *app, const char *method, const char *path, const char *body,
         sb_append(out, "}");
         return 200;
     }
+    if (strcmp(route, "/api/login") == 0 || strcmp(route, "/api/auth/login") == 0)
+        return handle_login(app, body, out);
+    if (strcmp(route, "/api/auth/register") == 0) return handle_auth_register(app, body, out);
+    if (strcmp(route, "/api/ocr/check") == 0)     return handle_ocr_check(body, out);
+    if (strcmp(route, "/api/ocr/brands") == 0)    return handle_ocr_brands(body, out);
     return error_message(out, 404, "Unknown API route");
 }

@@ -36,6 +36,9 @@ int main(void) {
     /* tests may run from the project folder or from tests/ */
     FILE *probe = fopen("data/sample_auth.log", "rb");
     if (probe) fclose(probe); else copy_text(app.data_dir, (int)sizeof app.data_dir, "../data");
+    auth_store_free(&app.auth);
+    remove("test_api_users_tmp.txt");
+    CHECK(auth_store_init(&app.auth, "test_api_users_tmp.txt") == 1);
 
     printf("empty state and routing\n");
     CHECK(call("GET", "/api/state", NULL) == 200 && has("\"mode\":\"idle\"") && has("\"evaluation\":null"));
@@ -104,7 +107,32 @@ int main(void) {
     CHECK(app.evaluation.valid && app.evaluation.throughput_events == 10000);
     CHECK(call("GET", "/api/state", NULL) == 200 && !has("\"evaluation\":null"));
 
+    printf("OCR check and live login portal API\n");
+    CHECK(call("POST", "/api/ocr/check", "username=alice@rnicrosoft.com") == 200);
+    CHECK(has("\"detected\":true") && has("\"matched_brand\":\"microsoft\""));
+    CHECK(call("POST", "/api/ocr/check", "username=hr@vvipro.com") == 200);
+    CHECK(has("\"detected\":true") && has("\"matched_brand\":\"wipro\""));
+    CHECK(call("POST", "/api/ocr/brands", "brand=acmecorp") == 200 && has("\"ok\":true"));
+    CHECK(call("POST", "/api/ocr/check", "username=it@acrnecorp.com") == 200 && has("\"detected\":true"));
+    CHECK(call("POST", "/api/ocr/check", "username=alice@microsoft.com") == 200 && has("\"detected\":false"));
+
+    CHECK(call("POST", "/api/auth/register", "username=alice@rnicrosoft.com&password=password123") == 400);
+    CHECK(call("POST", "/api/auth/register", "username=dev_tester&password=Pass1234") == 200 && has("\"ok\":true"));
+    CHECK(call("POST", "/api/auth/register", "username=dev_tester&password=Pass1234") == 409);
+
+    CHECK(call("POST", "/api/auth/login", "username=alice@rnicrosoft.com&password=password123&ip=192.168.1.55") == 401);
+    CHECK(has("\"authenticated\":false") && has("\"spoof_detected\":true") && has("\"matched_brand\":\"microsoft\""));
+    CHECK(call("POST", "/api/auth/login", "username=dev_tester&password=Pass1234&ip=192.168.1.56") == 200);
+    CHECK(has("\"authenticated\":true") && has("\"session_token\"") && has("\"spoof_detected\":false"));
+
+    /* Brute-force on /api/auth/login locks the IP out with 403 even on right password */
+    for (int i = 0; i < 6; i++)
+        call("POST", "/api/auth/login", "username=dev_tester&password=wrongpass&ip=192.168.1.77");
+    CHECK(call("POST", "/api/auth/login", "username=dev_tester&password=Pass1234&ip=192.168.1.77") == 403);
+    CHECK(has("\"blocked\":true") && has("\"authenticated\":false"));
+
     app_free(&app);
+    remove("test_api_users_tmp.txt");
     sb_free(&out);
     printf("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

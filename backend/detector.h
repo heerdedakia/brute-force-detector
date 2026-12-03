@@ -29,6 +29,7 @@
 #include "circular_queue.h"
 #include "linkedlist.h"
 #include "parser.h"
+#include "homoglyph.h"
 
 /* ---- window lengths (seconds) ---- */
 #define SHORT_WINDOW   10
@@ -50,7 +51,8 @@
 #define CAT_SLOW        2
 #define CAT_STUFFING    4
 #define CAT_DISTRIBUTED 8
-#define CATEGORY_COUNT  4
+#define CAT_HOMOGLYPH   16
+#define CATEGORY_COUNT  5
 
 typedef struct {
     char ip[EVENT_IP_MAX];
@@ -59,6 +61,7 @@ typedef struct {
     Deque *long_window;         /* failure timestamps, last 1 h    */
     HashTable *failed_usernames;/* username -> int* failure count  */
     int target_failures;        /* failures on a username under distributed attack */
+    int homoglyph_attempts;     /* OCR / homoglyph spoof attempts in active period */
     double score;               /* current threat score            */
     int flags;                  /* categories seen in the current activity period */
     int ever_flags;             /* every category ever seen (for statistics)      */
@@ -110,6 +113,7 @@ typedef struct {
     long long total_success;
     long long blocked_events;
     long long out_of_order_events;
+    long long homoglyph_events;
     int total_bans;
     int bans_dropped;           /* only if the ban queue was full          */
     int category_counts[CATEGORY_COUNT];   /* IPs that ever had each category */

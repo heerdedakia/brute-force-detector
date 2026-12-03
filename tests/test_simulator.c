@@ -50,7 +50,7 @@ static void test_reproducible_and_sorted(void) {
 
 static void test_scenarios(void) {
     printf("each scenario has the right size, labels and IP range\n");
-    const char *prefix[LABEL_COUNT] = {"10.", "185.220.", "45.83.", "91.240.", "198.51."};
+    const char *prefix[LABEL_COUNT] = {"10.", "185.220.", "45.83.", "91.240.", "198.51.", "172.16."};
     EventList ev;
     GroundTruth tr;
     event_list_init(&ev);

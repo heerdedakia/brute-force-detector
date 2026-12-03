@@ -42,7 +42,7 @@ int rng_range(Rng *rng, int low, int high) {
 /* ======================= names and config ======================= */
 
 static const char *LABEL_NAMES[LABEL_COUNT] = {
-    "Normal", "Fast brute-force", "Low-and-slow", "Credential stuffing", "Distributed attack"
+    "Normal", "Fast brute-force", "Low-and-slow", "Credential stuffing", "Distributed attack", "OCR / Homoglyph"
 };
 
 const char *sim_label_name(int label) {
@@ -66,6 +66,15 @@ void sim_config_defaults(SimConfig *config) {
 /* Common usernames a fast bot cycles through. */
 static const char *COMMON_NAMES[] = {"admin", "root", "test", "user", "guest", "oracle", "ubuntu", "support"};
 #define COMMON_NAME_COUNT 8
+
+/* Realistic OCR / homoglyph spoofed emails & usernames (<= 32 chars). */
+static const char *SPOOF_NAMES[] = {
+    "admin@rnicrosoft.com", "hr@rnicrosoft.com", "it@g00gle.com", "pay@paypa1.com",
+    "help@arnazon.com", "sec@app1e.com", "ops@netf1ix.com", "dev@g1thub.com",
+    "mail@out1ook.com", "info@c1oudflare.com", "team@1inkedin.com", "login@faceb00k.com",
+    "user@yah00.com", "sec@0ffice.com", "admin@vvindows.com", "billing@str1pe.com"
+};
+#define SPOOF_NAME_COUNT 16
 
 /* ======================= stream building ======================= */
 
@@ -152,10 +161,11 @@ static int add_background(const SimConfig *c, EventList *ev, GroundTruth *tr, Rn
 
 static void attacker_ip(int type, int index, char *ip, int size) {
     switch (type) {
-    case LABEL_FAST:     snprintf(ip, (size_t)size, "185.220.%d.%d", index / 250, 1 + index % 250); break;
-    case LABEL_SLOW:     snprintf(ip, (size_t)size, "45.83.%d.%d", index / 250, 1 + index % 250); break;
-    case LABEL_STUFFING: snprintf(ip, (size_t)size, "91.240.%d.%d", index / 250, 1 + index % 250); break;
-    default:             snprintf(ip, (size_t)size, "198.51.%d.%d", index / 250, 1 + index % 250); break;
+    case LABEL_FAST:      snprintf(ip, (size_t)size, "185.220.%d.%d", index / 250, 1 + index % 250); break;
+    case LABEL_SLOW:      snprintf(ip, (size_t)size, "45.83.%d.%d", index / 250, 1 + index % 250); break;
+    case LABEL_STUFFING:  snprintf(ip, (size_t)size, "91.240.%d.%d", index / 250, 1 + index % 250); break;
+    case LABEL_HOMOGLYPH: snprintf(ip, (size_t)size, "172.16.%d.%d", index / 250, 1 + index % 250); break;
+    default:              snprintf(ip, (size_t)size, "198.51.%d.%d", index / 250, 1 + index % 250); break;
     }
 }
 
@@ -188,16 +198,25 @@ static long long add_attack(const SimConfig *c, EventList *ev, GroundTruth *tr, 
                 snprintf(user, sizeof user, "leak%02d_%04d", k, a + 1);
                 success = rng_range(rng, 1, 100) <= 3;          /* a few leaked pairs work */
                 break;
+            case LABEL_HOMOGLYPH:     /* OCR / visual lookalike emails, 25-55 s apart */
+                if (c->target_username[0] && strpbrk(c->target_username, "@01") != NULL &&
+                    rng_range(rng, 1, 2) == 1) {
+                    copy_text(user, sizeof user, c->target_username);
+                } else {
+                    strcpy(user, SPOOF_NAMES[rng_range(rng, 0, SPOOF_NAME_COUNT - 1)]);
+                }
+                break;
             default:                  /* distributed: one target, 60-180 s apart per IP */
                 strcpy(user, c->target_username[0] ? c->target_username : "admin");
                 break;
             }
             if (!emit(ev, tr, t, ip, user, success, type)) return -1;
             if (t > last) last = t;
-            if (type == LABEL_FAST)          t += rng_range(rng, 1, 2);
-            else if (type == LABEL_SLOW)     t += rng_range(rng, 60, 150);
-            else if (type == LABEL_STUFFING) t += rng_range(rng, 20, 40);
-            else                             t += rng_range(rng, 60, 180);
+            if (type == LABEL_FAST)           t += rng_range(rng, 1, 2);
+            else if (type == LABEL_SLOW)      t += rng_range(rng, 60, 150);
+            else if (type == LABEL_STUFFING)  t += rng_range(rng, 20, 40);
+            else if (type == LABEL_HOMOGLYPH) t += rng_range(rng, 25, 55);
+            else                              t += rng_range(rng, 60, 180);
         }
     }
     return last;
@@ -257,6 +276,8 @@ static long long add_mixed(const SimConfig *config, EventList *ev, GroundTruth *
         } else if (type == LABEL_DISTRIBUTED) {
             part.attacker_ips = config->attacker_ips < 8 ? 8 : config->attacker_ips;
             part.attempts = part.attacker_ips * 4;
+        } else if (type == LABEL_HOMOGLYPH) {
+            part.attempts = config->attempts < 20 ? config->attempts : 20;
         }
         long long end = add_attack(&part, ev, tr, rng);
         if (end < 0) return -1;

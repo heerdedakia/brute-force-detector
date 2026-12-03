@@ -1,0 +1,5 @@
+# Login Guard user database (username,salt,sha256_hex,role)
+analyst@microsoft.com,8d41a209c7e5b012,951eac7c9307b04e654c6320385d6268f35483f1a75c36558ebcb52675d39398,analyst
+alice@microsoft.com,3f7c910a6b2d4e81,c22272992fdf5735482163322d67f59083d4cf1ac63daa20e04db91d7eb37861,user
+admin,9e2b4d11c8a05f37,f84b7dd435a850d36f6f87ac1b4c5dbb7be8669c8029fcc4b9fcf2056c91f42c,admin
+admin@microsoft.com,5a91c804e2b37f10,ffcfc007f7e814cca4c6b9cbf953dac2f154748bdf639cd2bac5c00ea1af029b,admin
