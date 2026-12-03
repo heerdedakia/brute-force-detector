@@ -18,6 +18,7 @@
   --r-ctrl: 6px;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 #load-help { display: none; }   /* this file loaded, so the fallback help is not needed */
 html, body { margin: 0; height: 100%; }
 body {

@@ -107,6 +107,12 @@ static void rewind_stream(App *app) {
 void app_step(App *app, double wall_now) {
     double elapsed = wall_now - app->last_wall;
     app->last_wall = wall_now;
+    if (app->mode == MODE_IDLE && app->stream.count == 0 && cq_active_count(app->detector->bans) > 0) {
+        long long wt = (long long)time(NULL);
+        if (wt > app->sim_clock) app->sim_clock = wt;
+        detector_tick(app->detector, app->sim_clock);
+        return;
+    }
     if (app->mode != MODE_RUNNING && app->mode != MODE_FINISHED) return;
     if (elapsed < 0) elapsed = 0;
     if (elapsed > 1.0) elapsed = 1.0;            /* e.g. after a long evaluation */

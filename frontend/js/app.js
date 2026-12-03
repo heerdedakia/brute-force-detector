@@ -327,11 +327,23 @@ function showVerdict(container, data, isOcrOnly) {
   rows.push(["Reason", data.label]);
   rows.push(["Threat score", Number(data.score || 0).toFixed(1)]);
 
+  const extraNote = (data.blocked || data.newly_banned)
+    ? `<div class="fine" style="margin-top:8px">To test again: change <b>Simulated Client IP</b> (e.g. <code>${esc(nextIp(data.ip))}</code>) or click <b>Open Monitoring Dashboard &rarr; Blocked IPs</b> to unblock. <button type="button" class="link-btn" data-use-ip="${esc(nextIp(data.ip))}">Use ${esc(nextIp(data.ip))}</button></div>`
+    : "";
+
   container.className = `verdict ${tone}`;
   container.innerHTML = `
     <div class="verdict-title"><span>${esc(title)}</span><span class="mono">${esc(data.ip)}</span></div>
     <div class="verdict-msg">${esc(data.message)}</div>
-    <dl class="verdict-grid">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+    <dl class="verdict-grid">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${extraNote}`;
+}
+
+function nextIp(ip) {
+  const parts = String(ip || "192.168.1.50").split(".");
+  if (parts.length !== 4) return "192.168.1.51";
+  const last = (Number(parts[3]) || 50) + 1;
+  parts[3] = String(last > 250 ? 2 : last);
+  return parts.join(".");
 }
 
 function setSignedIn(signedIn) {
@@ -644,6 +656,12 @@ function wire() {
       $("dash-user").value = presets[dp.dataset.dashPreset][0];
       $("dash-pass").value = presets[dp.dataset.dashPreset][1];
     }
+    const useIp = e.target.closest("[data-use-ip]");
+    if (useIp) {
+      if ($("gate-ip")) $("gate-ip").value = useIp.dataset.useIp;
+      if ($("dash-ip")) $("dash-ip").value = useIp.dataset.useIp;
+      toast("Client IP switched to " + useIp.dataset.useIp);
+    }
   });
 
   let gateMode = "login";
@@ -656,6 +674,13 @@ function wire() {
       $("gate-presets").hidden = isReg;
       $("gate-submit-btn").textContent = isReg ? "Create Account" : "Sign In";
       $("gate-verdict").hidden = true;
+      if (isReg && $("gate-user").value === "admin@microsoft.com") {
+        $("gate-user").value = "";
+        $("gate-pass").value = "";
+        $("gate-user").placeholder = "Enter new username or email (e.g. rohan@wipro.com)";
+      } else if (!isReg) {
+        $("gate-user").placeholder = "e.g. admin@microsoft.com or alice@rnicrosoft.com";
+      }
     });
   });
 
